@@ -1,0 +1,22 @@
+# Build outputs
+/build/
+*.o
+*.d
+
+# Debugging and coverage artifacts
+*.dSYM/
+*.gcda
+*.gcno
+*.profraw
+*.profdata
+
+# macOS metadata
+.DS_Store
+
+# Temporary editor files
+*.swp
+*.swo
+*~
+
+# Local IDE settings
+.vscode/
