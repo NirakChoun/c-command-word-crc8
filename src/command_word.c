@@ -42,3 +42,12 @@ command_fields command_unpack(uint32_t word) {
 
   return fields;
 }
+
+command_bytes command_serialize(uint32_t word) {
+  command_bytes bytes = {.data = {(uint8_t)((word >> 24) & UINT32_C(0xFF)),
+                                  (uint8_t)((word >> 16) & UINT32_C(0xFF)),
+                                  (uint8_t)((word >> 8) & UINT32_C(0xFF)),
+                                  (uint8_t)(word & UINT32_C(0xFF))}};
+
+  return bytes;
+}

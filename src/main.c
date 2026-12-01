@@ -42,14 +42,19 @@ static bool parse_field(const char *text, const char *name, uint32_t maximum,
   return false;
 }
 
-static void print_word_fields(uint32_t word) {
+static void print_command(uint32_t word) {
   command_fields fields = command_unpack(word);
+  command_bytes bytes = command_serialize(word);
 
   printf("word: 0x%08" PRIX32 "\n", word);
 
   printf("fields: opcode=%" PRIu32 " dst=%" PRIu32 " src=%" PRIu32
          " imm=%" PRIu32 "\n",
          fields.opcode, fields.dst, fields.src, fields.imm);
+
+  printf("bytes: %02X %02X %02X %02X\n", (unsigned int)bytes.data[0],
+         (unsigned int)bytes.data[1], (unsigned int)bytes.data[2],
+         (unsigned int)bytes.data[3]);
 }
 
 static int handle_pack(int argc, char *argv[]) {
@@ -76,7 +81,7 @@ static int handle_pack(int argc, char *argv[]) {
     return CLI_INTERNAL_ERROR;
   }
 
-  print_word_fields(word);
+  print_command(word);
   return CLI_SUCCESS;
 }
 
@@ -91,7 +96,7 @@ static int handle_unpack(int argc, char *argv[]) {
     return input_error("word must be 0x followed by 1 to 8 hexadecimal digits");
   }
 
-  print_word_fields(word);
+  print_command(word);
   return CLI_SUCCESS;
 }
 

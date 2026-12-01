@@ -3,7 +3,7 @@
 
 A portable C23 project demonstrating fixed-width binary command encoding, decoding, byte serialization, and CRC-8 error detection.
 
-**Status:** Implementation in progress. Command-field validation, safe numeric parsing, CLI dispatch, input-error handling, 32-bit command-word packing, unpacking, and round-trip verification are implemented and tested. Byte serialization and CRC computation are pending.
+**Status:** Implementation in progress. Command-field validation, safe numeric parsing, CLI dispatch, input-error handling, 32-bit command-word packing, unpacking, round-trip verification, and canonical byte serialization are implemented and tested. CRC computation is pending.
 
 ## Motivation
 
@@ -30,18 +30,29 @@ Invalid field values are rejected rather than silently truncated or masked into 
 
 Every 32-bit unsigned word is structurally valid in this command format. Packing and unpacking are verified using known-answer vectors and round-trip tests.
 
-## Planned Byte Serialization
+## Byte Serialization
 
-Commands will be serialized into four octets, most-significant byte first.
+Commands are serialized into four octets, most-significant byte first.
 
 Example:
 
 - Fields: opcode=3, dst=2, src=1, imm=42
 - Packed word: `0x0C41002A`
 - Serialized bytes: `0C 41 00 2A`
-- Expected CRC-8: `0xD3`
+- Expected CRC-8: `0xD3` (CRC implementation pending)
 
-The serialization implementation will be independent of host byte order.
+Serialization uses explicit right shifts, masks, and narrowing conversions to extract individual octets.
+
+| Array Index | Word Bits | Example Byte |
+|---|---|---|
+| 0 | 31-24 | `0C` |
+| 1 | 23-16 | `41` |
+| 2 | 15-8 | `00` |
+| 3 | 7-0 | `2A` |
+
+The serialized byte sequence is independent of host byte order.
+
+The serializer returns a structure containing a four-element `uint8_t` array. Only the array contents represent the canonical serialized bytes. The native memory representation of the integer or structure is not used for serialization or CRC computation.
 
 ## CRC Specification
 
@@ -83,9 +94,9 @@ The executable supports:
 - `unpack <word>`
 - `--help`
 
-Both pack and unpack currently produce the encoded 32-bit word and its decoded fields.
+Both pack and unpack currently produce the encoded 32-bit word, decoded fields, and canonical serialized bytes.
 
-The complete output format, including serialized bytes and CRC values, will be introduced in later implementation stages.
+CRC values and agreement verification will be introduced in later implementation stages.
 
 ### Current Usage Examples
 
@@ -100,6 +111,7 @@ Expected output:
 ```text
 word: 0x0C41002A
 fields: opcode=3 dst=2 src=1 imm=42
+bytes: 0C 41 00 2A
 ```
 
 Unpack a command word:
@@ -113,6 +125,7 @@ Expected output:
 ```text
 word: 0x0C41002A
 fields: opcode=3 dst=2 src=1 imm=42
+bytes: 0C 41 00 2A
 ```
 
 Pack the maximum permitted field values:
@@ -126,6 +139,21 @@ Expected output:
 ```text
 word: 0xFFFFFFFF
 fields: opcode=63 dst=31 src=31 imm=65535
+bytes: FF FF FF FF
+```
+
+Unpack a word with distinct byte values:
+
+```sh
+./build/c-command-word-crc8 unpack 0x01020304
+```
+
+Expected output:
+
+```text
+word: 0x01020304
+fields: opcode=0 dst=8 src=2 imm=772
+bytes: 01 02 03 04
 ```
 
 Attempt to pack an invalid opcode:
@@ -165,6 +193,8 @@ Implementation proceeds incrementally through validation, encoding, decoding, se
 The primary development toolchain is LLVM 22 Clang, installed through Homebrew on macOS (Apple Silicon).
 
 The project targets C23. Other compatible Clang toolchains may be used, including those that require the `-std=c2x` spelling.
+
+The implementation requires the exact-width unsigned integer types `uint8_t` and `uint32_t`.
 
 Homebrew LLVM is used for local development because AddressSanitizer encountered a runtime issue with the installed Apple Clang toolchain.
 
@@ -214,11 +244,16 @@ The current test suites cover:
 - Pack/unpack round-trip verification
 - Unpack/pack round-trip verification
 - Independent sweeps of every valid value in each command field
+- Known-answer byte serialization
+- Most-significant-first byte ordering
+- Independent sweeps of every possible byte value at each byte position
 - Exact CLI output, error messages, and exit statuses
 
 The command-word tests perform 65,664 round-trip loop iterations across four independent field sweeps. These sweeps cover every valid value of each individual field, rather than every possible combination of all four fields.
 
-The CLI integration suite contains 29 test cases.
+Serialization tests include seven known-answer vectors and 1,024 byte-position sweep iterations.
+
+The CLI integration suite contains 32 test cases.
 
 Unit tests and CLI integration tests are executed against debug and optimized builds.
 
