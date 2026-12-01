@@ -4,3 +4,4 @@
 -Wpedantic
 -Wconversion
 -Iinclude
+-Isrc

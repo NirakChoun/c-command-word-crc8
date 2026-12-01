@@ -1,9 +1,8 @@
-
 # Command-Word Packer + CRC-8
 
 A portable C23 project demonstrating fixed-width binary command encoding, decoding, byte serialization, and CRC-8 error detection.
 
-**Status:** Design established. C implementation not started.
+**Status:** Implementation in progress. Command-field validation and numeric parsing have been implemented and unit tested. The CLI, command packing, serialization, and CRC algorithms are not yet implemented.
 
 ## Motivation
 

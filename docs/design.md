@@ -3,7 +3,7 @@
 
 **Project:** Command-Word Packer + CRC-8
 **Version:** 1.0
-**Status:** Approved conceptual design; implementation pending
+**Status:** Approved design; implementation in progress.
 
 ## 1. Purpose and Scope
 
