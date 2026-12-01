@@ -2,7 +2,7 @@
 set -eu
 
 binary=${1:?Usage: test_internal_errors.sh FAULT_BINARY}
-tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/b2-faults.XXXXXX")
+tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/cmdword-faults.XXXXXX")
 trap 'rm -f "$tmpdir/out" "$tmpdir/err" "$tmpdir/want_err"; rmdir "$tmpdir"' 0
 
 count=0

@@ -15,7 +15,7 @@ PARSER_TEST_SOURCES := src/cli_parse.c tests/test_cli_parse.c
 CRC_TEST_SOURCES := src/crc8.c tests/test_crc8.c
 
 FAULT_SOURCES := $(filter-out src/main.c,$(APP_SOURCES)) tests/faults.c
-FAULT_FLAGS := -Dcrc8_table=b2_fault_crc8_table -Dcommand_pack=b2_fault_command_pack
+FAULT_FLAGS := -Dcrc8_table=fault_crc8_table -Dcommand_pack=fault_command_pack
 
 DEBUG_BINS := build/c-command-word-crc8 \
               build/test_command_word_debug \

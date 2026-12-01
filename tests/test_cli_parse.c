@@ -65,9 +65,20 @@ static void test_hex_word(void) {
   assert(cli_parse_hex_word("0x0C41002A", &value) == CLI_PARSE_OK);
   assert(value == UINT32_C(0x0C41002A));
 
+  /* Every hexadecimal digit, in both letter cases. */
+  assert(cli_parse_hex_word("0x01234567", &value) == CLI_PARSE_OK);
+  assert(value == UINT32_C(0x01234567));
+
+  assert(cli_parse_hex_word("0x89abcdef", &value) == CLI_PARSE_OK);
+  assert(value == UINT32_C(0x89ABCDEF));
+
+  assert(cli_parse_hex_word("0x89ABCDEF", &value) == CLI_PARSE_OK);
+  assert(value == UINT32_C(0x89ABCDEF));
+
   assert(cli_parse_hex_word("0xFFFFFFFF", &value) == CLI_PARSE_OK);
   assert(value == UINT32_MAX);
 
+  assert(cli_parse_hex_word("0", &value) == CLI_PARSE_SYNTAX_ERROR);
   assert(cli_parse_hex_word("0x", &value) == CLI_PARSE_SYNTAX_ERROR);
   assert(cli_parse_hex_word("0XFF", &value) == CLI_PARSE_SYNTAX_ERROR);
   assert(cli_parse_hex_word("FF", &value) == CLI_PARSE_SYNTAX_ERROR);
@@ -78,9 +89,23 @@ static void test_hex_word(void) {
   assert(value == UINT32_MAX);
 }
 
+static void test_null_arguments(void) {
+  uint32_t value = UINT32_C(1234);
+
+  assert(cli_parse_decimal(NULL, COMMAND_OPCODE_MAX, &value) ==
+         CLI_PARSE_SYNTAX_ERROR);
+  assert(cli_parse_decimal("3", COMMAND_OPCODE_MAX, NULL) ==
+         CLI_PARSE_SYNTAX_ERROR);
+  assert(cli_parse_hex_word(NULL, &value) == CLI_PARSE_SYNTAX_ERROR);
+  assert(cli_parse_hex_word("0x1", NULL) == CLI_PARSE_SYNTAX_ERROR);
+
+  assert(value == UINT32_C(1234));
+}
+
 int main(void) {
   test_decimal();
   test_hex_word();
+  test_null_arguments();
 
   puts("CLI parsing tests: PASS");
   return 0;

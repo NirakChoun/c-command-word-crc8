@@ -2,7 +2,7 @@
 set -eu
 
 binary=${1:-./build/c-command-word-crc8}
-tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/b2-cli.XXXXXX")
+tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/cmdword-cli.XXXXXX")
 trap 'rm -f "$tmpdir/out" "$tmpdir/err" "$tmpdir/want_out" "$tmpdir/want_err"; rmdir "$tmpdir"' 0
 count=0
 
