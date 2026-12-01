@@ -16,6 +16,7 @@ The project demonstrates:
 - Bitwise and lookup-table CRC-8 algorithms
 - Modular C implementation
 - Automated builds and correctness testing
+- Isolated fault injection and internal-error verification
 
 This is an educational command-format utility, not a hardware driver, assembler, or instruction-set simulator.
 
@@ -201,10 +202,12 @@ c-command-word-crc8/
 │   ├── crc8.c
 │   └── main.c
 ├── tests/
+│   ├── faults.c
 │   ├── test_cli.sh
 │   ├── test_cli_parse.c
 │   ├── test_command_word.c
-│   └── test_crc8.c
+│   ├── test_crc8.c
+│   └── test_internal_errors.sh
 ├── .gitignore
 ├── compile_flags.txt
 ├── LICENSE
@@ -218,14 +221,14 @@ c-command-word-crc8/
 | `crc8` | Independent bitwise and lookup-table CRC computation |
 | `cli_parse` | Overflow-safe decimal and hexadecimal parsing |
 | `main` | Command dispatch, error handling, output formatting |
-| `tests` | Unit and CLI integration testing |
+| `tests` | Unit, integration, boundary, and fault-injection testing |
 | `Makefile` | Reproducible build and test automation |
 
 Core computation is separated from command-line input and output.
 
 The command-word and CRC modules expose independent, reusable interfaces.
 
-Generated executables and debugging artifacts are stored in `build/`, which is excluded from version control.
+Generated executables, object files, and debugging artifacts are stored in `build/`, which is excluded from version control.
 
 See [Design Specification](docs/design.md) for the complete technical contract.
 
@@ -315,11 +318,19 @@ Error messages are written to standard error.
 
 Checksum agreement is verified before any successful report is printed.
 
-A CRC disagreement produces the following error with exit status 2 and no standard output:
+A CRC disagreement produces:
 
 ```text
 error: CRC implementation mismatch
 ```
+
+An unexpected internal packing failure produces:
+
+```text
+error: internal command encoding failure
+```
+
+Both internal errors return exit status 2 with no standard output.
 
 ## Build System
 
@@ -332,12 +343,14 @@ error: CRC implementation mismatch
 | `make release` | Build optimized application and unit tests |
 | `make test-debug` | Build and execute debug tests |
 | `make test-release` | Build and execute release tests |
-| `make test` | Execute both test configurations |
+| `make test` | Build and execute both test configurations |
 | `make clean` | Remove generated build artifacts |
 
 The Makefile tracks source-file, header-file, and Makefile dependencies.
 
 Debug and release binaries are stored separately to prevent configuration mixing.
+
+Fault-injection executables are built by the test targets and are separate from the normal application.
 
 ### Compiler Diagnostics
 
@@ -408,6 +421,10 @@ The test suites cover:
 - Exhaustive single-byte and two-byte CRC equivalence
 - CRC equivalence across multiple input lengths
 - Exact CLI output, error messages, and exit statuses
+- Internal packing failure
+- CRC implementation disagreement
+- Validation precedence under injected faults
+- Absence of partial successful output on internal errors
 
 ### Coverage Per Build Configuration
 
@@ -421,21 +438,67 @@ The test suites cover:
 | Two-byte CRC equivalence assertions | 65,536 |
 | Variable-length CRC equivalence assertions | 257 |
 | Total CRC assertions | 66,079 |
-| CLI integration cases | 32 |
+| Normal CLI integration cases | 44 |
+| Internal-error integration cases | 5 |
+| Total CLI integration cases | 49 |
 
 The command-field and serialization sweeps cover each individual field or byte position, rather than every possible 32-bit command word.
 
 The CRC equivalence suite covers every possible one-byte and two-byte input, as well as prefixes of a 256-byte sequence.
 
-Debug tests use AddressSanitizer and UndefinedBehaviorSanitizer. Optimized tests verify functionality under compiler optimization.
+### Fault Injection
+
+The project uses isolated fault-injection executables to test defensive error handling without modifying the production implementation.
+
+A separate compilation of `main.c` substitutes selected function identifiers using preprocessor definitions.
+
+The test doubles are implemented in `tests/faults.c`.
+
+The packing test double deliberately rejects valid commands with opcode 63. Other commands are forwarded to the real packing implementation.
+
+The CRC test double calls the real lookup-table implementation and flips the lowest bit of its result, deliberately creating a checksum disagreement.
+
+The fault-injection executable links the substituted main translation unit, the normal computation modules, and the test doubles.
+
+The production executable does not link the test doubles.
+
+The internal-error integration suite checks exact exit statuses, exact standard-error messages, empty standard output, and input-validation precedence.
+
+### Fault-Injection Executables
+
+```text
+build/test_faults_debug
+build/test_faults_release
+```
+
+Run their integration tests directly after building:
+
+```sh
+sh tests/test_internal_errors.sh ./build/test_faults_debug
+sh tests/test_internal_errors.sh ./build/test_faults_release
+```
+
+Each invocation should produce:
+
+```text
+Internal-error integration tests: PASS (5 cases)
+```
+
+These tests also run automatically through `make test`.
+
+### Sanitizer Verification
+
+Debug tests use AddressSanitizer and UndefinedBehaviorSanitizer.
+
+Optimized tests verify functionality under compiler optimization.
 
 Successful tests and sanitizer runs provide evidence of correctness but do not prove the absence of all defects or undefined behavior.
 
 ## Development Status
 
-All core functionality has been implemented and tested.
+All core functionality, build automation, boundary tests, and internal-error tests are implemented.
 
-The remaining work consists of dedicated internal-error testing, continuous integration, and final repository verification.
+The remaining work consists of continuous integration, final documentation, and repository verification.
 
 ## License
 

@@ -87,6 +87,22 @@ check_case syntax-first 1 '' 'error: opcode must contain decimal digits only' pa
 check_case bad-word 1 '' 'error: word must be 0x followed by 1 to 8 hexadecimal digits' unpack 0xG1
 check_case long-word 1 '' 'error: word must be 0x followed by 1 to 8 hexadecimal digits' unpack 0x000000001
 
+# Additional decimal boundaries and malformed inputs
+check_case empty-field 1 '' 'error: opcode must contain decimal digits only' pack '' 2 1 42
+check_case positive-sign 1 '' 'error: opcode must contain decimal digits only' pack +3 2 1 42
+check_case negative-field 1 '' 'error: dst must contain decimal digits only' pack 3 -2 1 42
+check_case decimal-space 1 '' 'error: src must contain decimal digits only' pack 3 2 ' 1' 42
+check_case decimal-fraction 1 '' 'error: imm must contain decimal digits only' pack 3 2 1 42.0
+check_case huge-decimal 1 '' 'error: imm out of range (0..65535)' pack 3 2 1 999999999999999999999999999999
+check_case huge-malformed 1 '' 'error: opcode must contain decimal digits only' pack 999999999999999999999999999999x 2 1 42
+
+# Additional hexadecimal boundaries and malformed inputs
+check_case missing-prefix 1 '' 'error: word must be 0x followed by 1 to 8 hexadecimal digits' unpack FF
+check_case empty-hex 1 '' 'error: word must be 0x followed by 1 to 8 hexadecimal digits' unpack 0x
+check_case uppercase-prefix 1 '' 'error: word must be 0x followed by 1 to 8 hexadecimal digits' unpack 0XFF
+check_case negative-hex 1 '' 'error: word must be 0x followed by 1 to 8 hexadecimal digits' unpack 0x-1
+check_case hex-space 1 '' 'error: word must be 0x followed by 1 to 8 hexadecimal digits' unpack '0xFF '
+
 # Packing
 check_command valid-pack 0x0C41002A \
     'opcode=3 dst=2 src=1 imm=42' '0C 41 00 2A' 0xD3 \
