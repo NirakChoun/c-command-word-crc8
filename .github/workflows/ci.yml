@@ -1,0 +1,46 @@
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and test (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 libclang-rt-18-dev make
+
+      - name: Display toolchain versions
+        run: |
+          clang-18 --version
+          make --version
+
+      - name: Verify shell scripts
+        run: |
+          test "$(head -n 1 tests/test_cli.sh)" = '#!/bin/sh'
+          test "$(head -n 1 tests/test_internal_errors.sh)" = '#!/bin/sh'
+          sh -n tests/test_cli.sh
+          sh -n tests/test_internal_errors.sh
+
+      - name: Build and test
+        run: |
+          make clean
+          make -j2 CC=clang-18 CSTD=c2x CFLAGS=-Werror test

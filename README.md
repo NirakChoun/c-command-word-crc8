@@ -1,22 +1,25 @@
 
 # Command-Word Packer + CRC-8
 
-A portable C23 command-line utility for fixed-width binary command encoding, decoding, canonical byte serialization, and CRC-8 error detection.
+[![CI](https://github.com/NirakChoun/c-command-word-crc8/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NirakChoun/c-command-word-crc8/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+A C23 command-line utility for 32-bit binary command encoding, decoding, canonical byte serialization, and CRC-8 error detection.
 
 ## Overview
 
-Low-level software often represents commands as compact binary words. This project explores mechanisms used in instruction encoding, binary protocols, and software-hardware interfaces.
+Low-level software often represents commands as compact binary words. This project explores the fundamental mechanisms used in instruction encoding, binary protocols, and software-hardware interfaces.
 
-The project demonstrates:
+It demonstrates:
 
 - Fixed-width unsigned integer operations
+- Explicit binary encoding and decoding
 - Defensive input validation and overflow-safe parsing
-- Explicit bit-field encoding and decoding
 - Host-independent byte serialization
 - Bitwise and lookup-table CRC-8 algorithms
-- Modular C implementation
-- Automated builds and correctness testing
-- Isolated fault injection and internal-error verification
+- Modular C interfaces and separate compilation
+- Automated builds, boundary tests, and fault injection
+- Continuous integration using GitHub Actions
 
 This is an educational command-format utility, not a hardware driver, assembler, or instruction-set simulator.
 
@@ -26,8 +29,8 @@ This is an educational command-format utility, not a hardware driver, assembler,
 
 - Clang with C23 or C2x support
 - GNU Make
-- A POSIX-compatible shell
-- Support for AddressSanitizer and UndefinedBehaviorSanitizer for debug builds
+- A POSIX-compatible shell and standard utilities
+- AddressSanitizer and UndefinedBehaviorSanitizer support for debug builds
 
 The implementation requires the exact-width unsigned integer types `uint8_t` and `uint32_t`.
 
@@ -43,7 +46,6 @@ cd c-command-word-crc8
 With a compatible Clang installation:
 
 ```sh
-make
 make test
 ```
 
@@ -51,16 +53,24 @@ On macOS using Homebrew LLVM 22:
 
 ```sh
 brew install llvm@22
-make CC="$(brew --prefix llvm@22)/bin/clang" test
+make CC="$(brew --prefix llvm@22)/bin/clang" CFLAGS=-Werror test
 ```
 
-Homebrew LLVM is used in the primary development environment because AddressSanitizer encountered a runtime issue with the installed Apple Clang toolchain.
+On Ubuntu 24.04:
 
-For older compatible Clang versions that require the C2x language-standard spelling:
+```sh
+sudo apt-get update
+sudo apt-get install -y clang-18 libclang-rt-18-dev make
+make CC=clang-18 CSTD=c2x CFLAGS=-Werror test
+```
+
+For other compatible Clang versions that require the C2x language-standard spelling:
 
 ```sh
 make CSTD=c2x test
 ```
+
+Run `make clean` before changing the compiler, language standard, or compiler flags.
 
 ### Run
 
@@ -68,7 +78,7 @@ make CSTD=c2x test
 ./build/c-command-word-crc8 pack 3 2 1 42
 ```
 
-Expected output:
+Output:
 
 ```text
 word: 0x0C41002A
@@ -81,7 +91,15 @@ crc8-match: yes
 
 ## Command Format
 
-The project uses a 32-bit unsigned command word.
+The command word contains four unsigned fields.
+
+```text
+ 31          26 25       21 20       16 15                  0
++--------------+-----------+-----------+--------------------+
+|    Opcode    |    Dst    |    Src    |     Immediate      |
++--------------+-----------+-----------+--------------------+
+      6 bits       5 bits      5 bits         16 bits
+```
 
 | Field | Bits | Width | Valid Range |
 |---|---|---|---|
@@ -90,106 +108,42 @@ The project uses a 32-bit unsigned command word.
 | Source | 20-16 | 5 | 0-31 |
 | Immediate | 15-0 | 16 | 0-65535 |
 
-Fields are validated before packing.
+Packing uses explicit left shifts and bitwise OR. Unpacking uses right shifts and masks.
 
-Packing uses explicit left shifts and bitwise OR to combine non-overlapping fields. Unpacking uses right shifts and masks to recover the original fields.
+Fields are validated before packing. Invalid values are rejected rather than silently truncated.
 
-Invalid field values are rejected rather than silently truncated.
-
-Every 32-bit unsigned word is structurally valid in this command format.
-
-## Byte Serialization
-
-Commands are serialized into four octets, most-significant byte first.
-
-For the command word `0x0C41002A`:
-
-| Array Index | Word Bits | Byte |
-|---|---|---|
-| 0 | 31-24 | `0C` |
-| 1 | 23-16 | `41` |
-| 2 | 15-8 | `00` |
-| 3 | 7-0 | `2A` |
-
-Serialization uses explicit right shifts, masks, and narrowing conversions.
-
-The serialized byte sequence is independent of host byte order.
-
-The serializer returns a structure containing a four-element `uint8_t` array. Only the array contents represent the canonical serialized bytes. The native memory representation of the integer or structure is not used for serialization or CRC computation.
-
-## CRC Specification
-
-The project implements CRC-8/SMBUS:
-
-| Parameter | Value |
-|---|---|
-| Width | 8 bits |
-| Polynomial | `0x07` |
-| Initial remainder | `0x00` |
-| Input reflection | False |
-| Output reflection | False |
-| Final XOR | `0x00` |
-| Standard check vector | `"123456789"` -> `0xF4` |
-
-### Bit-by-Bit Algorithm
-
-The algorithm initializes an eight-bit remainder to zero.
-
-Each input byte is XORed into the current remainder. Eight bit-processing iterations shift the remainder left and conditionally apply polynomial feedback using XOR with `0x07`.
-
-Explicit masking and unsigned arithmetic maintain the eight-bit remainder.
-
-### Lookup-Table Algorithm
-
-The lookup-table implementation replaces the eight bit-processing iterations per input byte with a precomputed table lookup.
-
-Each of the 256 table entries represents the polynomial remainder of its index multiplied by x^8, divided by the generator polynomial x^8 + x^2 + x + 1 over GF(2).
-
-The remainder update is:
-
-```c
-uint8_t index = (uint8_t)(remainder ^ data[i]);
-remainder = crc8_lut[index];
-```
-
-The fixed table is private to the CRC translation unit and requires no runtime initialization or mutable global state.
-
-### Algorithm Trade-Offs
-
-| Property | Bit-by-Bit | Lookup-Table |
-|---|---|---|
-| Time complexity | O(n) | O(n) |
-| Auxiliary space complexity | O(1) | O(1) |
-| Additional table storage | None | 256 bytes |
-| Processing per input byte | 8 bit iterations | 1 table lookup |
-| Runtime table initialization | None | None |
-
-The lookup-table implementation trades additional constant data storage for fewer repeated computational operations.
-
-Actual performance depends on the compiler and target architecture and has not been benchmarked.
-
-Both CRC interfaces accept a read-only byte buffer and its length. They are independent of command-word encoding, host byte order, and CLI formatting.
-
-### Known-Answer Vectors
-
-| Input | Expected CRC-8 |
-|---|---|
-| Empty input | `0x00` |
-| ASCII `"123456789"` | `0xF4` |
-| `00 00 00 00` | `0x00` |
-| `0C 41 00 2A` | `0xD3` |
-| `FF FF FF FF` | `0xDE` |
-| `12 34 56 78` | `0x1C` |
-| `01 02 03 04` | `0xE3` |
-
-Both implementations are tested against known-answer vectors and each other.
-
-CRC provides error detection. It does not provide cryptographic authentication, encryption, or guaranteed detection of every possible corruption.
+Every 32-bit unsigned word is structurally valid in this format.
 
 ## Architecture
 
+```mermaid
+flowchart TD
+    A[Command-line arguments] --> B[CLI dispatch and numeric parsing]
+    B --> C{Command}
+    C -->|Pack| D[Validate and pack fields]
+    C -->|Unpack| E[Parse hexadecimal word]
+    D --> F[32-bit command word]
+    E --> F
+    F --> G[Decode fields]
+    F --> H[Serialize four canonical bytes]
+    H --> I[Bitwise CRC-8]
+    H --> J[Lookup-table CRC-8]
+    I --> K{Checksums agree?}
+    J --> K
+    K -->|Yes| L[Complete successful report]
+    K -->|No| M[Internal error, exit 2]
+    G --> L
+```
+
+Invalid input is rejected before computation. An unexpected packing failure also returns exit status 2 before producing a successful report.
+
+### Repository Structure
+
 ```text
 c-command-word-crc8/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
 ├── docs/
 │   └── design.md
 ├── include/
@@ -218,19 +172,91 @@ c-command-word-crc8/
 | Component | Responsibility |
 |---|---|
 | `command_word` | Validation, packing, unpacking, serialization |
-| `crc8` | Independent bitwise and lookup-table CRC computation |
-| `cli_parse` | Overflow-safe decimal and hexadecimal parsing |
-| `main` | Command dispatch, error handling, output formatting |
-| `tests` | Unit, integration, boundary, and fault-injection testing |
-| `Makefile` | Reproducible build and test automation |
+| `crc8` | Bitwise and lookup-table CRC computation |
+| `cli_parse` | Safe numeric parsing |
+| `main` | CLI dispatch, error handling, and output |
+| `tests` | Unit, integration, and fault-injection tests |
+| `Makefile` | Build and test automation |
+| `ci.yml` | Automated Linux verification |
 
-Core computation is separated from command-line input and output.
+Core computation is independent of command-line input and output.
 
-The command-word and CRC modules expose independent, reusable interfaces.
+Generated artifacts are stored in `build/` and excluded from version control.
 
-Generated executables, object files, and debugging artifacts are stored in `build/`, which is excluded from version control.
+## Byte Serialization
 
-See [Design Specification](docs/design.md) for the complete technical contract.
+Commands are serialized into four octets, most-significant byte first.
+
+For `0x0C41002A`:
+
+| Array Index | Word Bits | Byte |
+|---|---|---|
+| 0 | 31-24 | `0C` |
+| 1 | 23-16 | `41` |
+| 2 | 15-8 | `00` |
+| 3 | 7-0 | `2A` |
+
+Explicit shifts, masks, and narrowing conversions define the serialized representation independently of host byte order.
+
+The CRC algorithms operate on the canonical byte array, not the native memory representation of the integer or a structure.
+
+## CRC-8
+
+The project implements CRC-8/SMBUS.
+
+| Parameter | Value |
+|---|---|
+| Width | 8 bits |
+| Polynomial | `0x07` |
+| Initial remainder | `0x00` |
+| Input reflection | False |
+| Output reflection | False |
+| Final XOR | `0x00` |
+| Check value for ASCII `"123456789"` | `0xF4` |
+
+### Bitwise Implementation
+
+Each input byte is XORed into the current remainder. Eight bit-processing iterations then shift the remainder left and conditionally apply polynomial feedback.
+
+### Lookup-Table Implementation
+
+A fixed 256-entry table replaces the eight bit-processing iterations with an indexed access.
+
+```c
+uint8_t index = (uint8_t)(remainder ^ data[i]);
+remainder = crc8_lut[index];
+```
+
+The table requires no runtime initialization or mutable global state.
+
+### Trade-Offs
+
+| Property | Bitwise | Lookup Table |
+|---|---|---|
+| Time complexity | O(n) | O(n) |
+| Auxiliary space complexity | O(1) | O(1) |
+| Additional table storage | None | 256 bytes |
+| Processing per byte | 8 bit iterations | 1 table lookup |
+
+The lookup-table approach trades constant data storage for reduced repeated computation.
+
+Actual performance has not been benchmarked.
+
+### Known-Answer Vectors
+
+| Input | Expected CRC-8 |
+|---|---|
+| Empty input | `0x00` |
+| ASCII `"123456789"` | `0xF4` |
+| `00 00 00 00` | `0x00` |
+| `0C 41 00 2A` | `0xD3` |
+| `FF FF FF FF` | `0xDE` |
+| `12 34 56 78` | `0x1C` |
+| `01 02 03 04` | `0xE3` |
+
+Both implementations are verified against known-answer vectors and each other.
+
+CRC is an error-detection mechanism, not cryptographic authentication.
 
 ## CLI Usage
 
@@ -245,22 +271,7 @@ Word: 0x followed by 1..8 hexadecimal digits
 
 Decimal fields accept digits only. Leading zeros are allowed.
 
-Hexadecimal words require a lowercase `0x` prefix followed by one to eight hexadecimal digits. Both uppercase and lowercase hexadecimal digits are accepted.
-
-### Pack a Command
-
-```sh
-./build/c-command-word-crc8 pack 3 2 1 42
-```
-
-```text
-word: 0x0C41002A
-fields: opcode=3 dst=2 src=1 imm=42
-bytes: 0C 41 00 2A
-crc8-bitwise: 0xD3
-crc8-table: 0xD3
-crc8-match: yes
-```
+Hexadecimal words require a lowercase `0x` prefix followed by one to eight hexadecimal digits. Uppercase and lowercase hexadecimal digits are accepted.
 
 ### Unpack a Command
 
@@ -298,7 +309,7 @@ crc8-match: yes
 ./build/c-command-word-crc8 pack 64 2 1 42
 ```
 
-Expected standard error:
+Standard error:
 
 ```text
 error: opcode out of range (0..63)
@@ -314,117 +325,54 @@ error: opcode out of range (0..63)
 
 Successful reports and help information are written to standard output.
 
-Error messages are written to standard error.
+Input and internal errors are written to standard error, with no successful report.
 
-Checksum agreement is verified before any successful report is printed.
-
-A CRC disagreement produces:
+The two internal-error messages are:
 
 ```text
 error: CRC implementation mismatch
-```
-
-An unexpected internal packing failure produces:
-
-```text
 error: internal command encoding failure
 ```
 
-Both internal errors return exit status 2 with no standard output.
-
 ## Build System
-
-### Make Targets
 
 | Target | Purpose |
 |---|---|
-| `make` | Build debug and release configurations |
+| `make` | Build normal debug and release configurations |
 | `make debug` | Build debug application and unit tests |
 | `make release` | Build optimized application and unit tests |
-| `make test-debug` | Build and execute debug tests |
-| `make test-release` | Build and execute release tests |
-| `make test` | Build and execute both test configurations |
+| `make test-debug` | Build and run debug tests |
+| `make test-release` | Build and run release tests |
+| `make test` | Build and run both test configurations |
 | `make clean` | Remove generated build artifacts |
 
-The Makefile tracks source-file, header-file, and Makefile dependencies.
-
-Debug and release binaries are stored separately to prevent configuration mixing.
-
-Fault-injection executables are built by the test targets and are separate from the normal application.
-
-### Compiler Diagnostics
-
-All builds use:
+All builds enable:
 
 ```text
 -Wall -Wextra -Wpedantic -Wconversion
 ```
 
-### Debug Configuration
+Debug builds use:
 
 ```text
 -O0 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
 ```
 
-Application:
-
-```text
-build/c-command-word-crc8
-```
-
-### Release Configuration
+Release builds use:
 
 ```text
 -O2
 ```
 
-Application:
-
-```text
-build/c-command-word-crc8_release
-```
-
 Assertions remain enabled in both unit-test configurations.
 
-### Custom Toolchains and Flags
+The Makefile tracks source, header, and Makefile dependencies. Debug and release artifacts are stored separately.
 
-The Makefile supports compiler and language-standard overrides.
+Compiler selection and additional flags are configurable through Make variables.
 
-```sh
-make CC=clang CSTD=c23 test
-```
-
-Additional compiler flags may be supplied through `CFLAGS`.
-
-For example:
-
-```sh
-make clean
-make CC=clang CFLAGS=-Werror test
-```
-
-When changing the compiler, language standard, or compiler flags, perform a clean build first. Make does not automatically track changes to command-line variable values.
+Changes to command-line compiler flags require a clean build because Make does not automatically track their values.
 
 ## Testing and Verification
-
-The test suites cover:
-
-- Command-field range validation
-- Overflow-safe numeric parsing
-- Malformed input and argument-count validation
-- Known-answer command-word encoding and decoding
-- Output preservation on packing failure
-- Null output-pointer rejection
-- Pack/unpack and unpack/pack round-trip verification
-- Canonical byte serialization
-- CRC-8 known-answer vectors
-- Exhaustive single-byte and two-byte CRC equivalence
-- CRC equivalence across multiple input lengths
-- Exact CLI output, error messages, and exit statuses
-- Internal packing failure
-- CRC implementation disagreement
-- Validation precedence under injected faults
-- Absence of partial successful output on internal errors
 
 ### Coverage Per Build Configuration
 
@@ -442,63 +390,60 @@ The test suites cover:
 | Internal-error integration cases | 5 |
 | Total CLI integration cases | 49 |
 
-The command-field and serialization sweeps cover each individual field or byte position, rather than every possible 32-bit command word.
+The command-word tests sweep each individual field and byte position rather than all possible 32-bit words.
 
-The CRC equivalence suite covers every possible one-byte and two-byte input, as well as prefixes of a 256-byte sequence.
+The CRC tests cover every possible single-byte and two-byte input, together with prefixes of a 256-byte sequence.
+
+The CLI integration tests compare exact standard output, standard error, and exit statuses.
 
 ### Fault Injection
 
-The project uses isolated fault-injection executables to test defensive error handling without modifying the production implementation.
+Dedicated fault-injection executables verify internal packing failure and CRC disagreement.
 
-A separate compilation of `main.c` substitutes selected function identifiers using preprocessor definitions.
+A separate compilation of `main.c` substitutes selected function calls using preprocessor definitions.
 
-The test doubles are implemented in `tests/faults.c`.
+Test doubles are linked only into the fault-injection executables. The production implementation remains unchanged.
 
-The packing test double deliberately rejects valid commands with opcode 63. Other commands are forwarded to the real packing implementation.
+The tests verify exact error messages, exit statuses, empty standard output, and input-validation precedence.
 
-The CRC test double calls the real lookup-table implementation and flips the lowest bit of its result, deliberately creating a checksum disagreement.
+### Continuous Integration
 
-The fault-injection executable links the substituted main translation unit, the normal computation modules, and the test doubles.
+GitHub Actions builds and tests the project on Ubuntu 24.04 using Clang 18 and C2x mode.
 
-The production executable does not link the test doubles.
+The workflow runs for pushes and pull requests targeting `main`, and supports manual execution.
 
-The internal-error integration suite checks exact exit statuses, exact standard-error messages, empty standard output, and input-validation precedence.
+Both debug and optimized configurations are tested with `-Werror`.
 
-### Fault-Injection Executables
+See the [CI workflow results](https://github.com/NirakChoun/c-command-word-crc8/actions/workflows/ci.yml).
 
-```text
-build/test_faults_debug
-build/test_faults_release
-```
+## Portability and Limitations
 
-Run their integration tests directly after building:
+The primary development environment is macOS on Apple Silicon, using Homebrew Clang 22.
 
-```sh
-sh tests/test_internal_errors.sh ./build/test_faults_debug
-sh tests/test_internal_errors.sh ./build/test_faults_release
-```
+The CI environment provides additional verification on x86-64 Linux.
 
-Each invocation should produce:
+The implementation uses explicit fixed-width integer operations and does not rely on native structure layout, C bit-field layout, or host byte order.
 
-```text
-Internal-error integration tests: PASS (5 cases)
-```
+No explicit dynamic allocation is required by the application.
 
-These tests also run automatically through `make test`.
+Known limitations:
 
-### Sanitizer Verification
+- No hardware execution or instruction-set semantics
+- No received-checksum validation protocol
+- No cryptographic authentication
+- No performance benchmark
+- No direct testing on a big-endian host
+- No comprehensive recovery from operating-system I/O failures
 
-Debug tests use AddressSanitizer and UndefinedBehaviorSanitizer.
+Successful tests and sanitizer runs provide evidence of correctness, not proof that all possible defects are absent.
 
-Optimized tests verify functionality under compiler optimization.
+## Engineering Lessons
 
-Successful tests and sanitizer runs provide evidence of correctness but do not prove the absence of all defects or undefined behavior.
+This project demonstrates the importance of validating values before conversion, separating numerical values from their memory representation, designing explicit interfaces, and verifying both successful and failure paths.
 
-## Development Status
+It also illustrates how precomputation can replace repeated work and how independent build configurations improve confidence in implementation correctness.
 
-All core functionality, build automation, boundary tests, and internal-error tests are implemented.
-
-The remaining work consists of continuous integration, final documentation, and repository verification.
+For the complete technical specification, see [Design Specification](docs/design.md).
 
 ## License
 
