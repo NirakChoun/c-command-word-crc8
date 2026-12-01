@@ -43,6 +43,61 @@ static void test_pack(void) {
   assert(!command_pack(3, 2, 1, 42, NULL));
 }
 
+static void expect_unpack(uint32_t word, uint32_t opcode, uint32_t dst,
+                          uint32_t src, uint32_t imm) {
+  command_fields fields = command_unpack(word);
+
+  assert(fields.opcode == opcode);
+  assert(fields.dst == dst);
+  assert(fields.src == src);
+  assert(fields.imm == imm);
+
+  uint32_t repacked = ~word;
+
+  assert(command_pack(fields.opcode, fields.dst, fields.src, fields.imm,
+                      &repacked));
+  assert(repacked == word);
+}
+
+static void expect_round_trip(uint32_t opcode, uint32_t dst, uint32_t src,
+                              uint32_t imm) {
+  uint32_t word;
+
+  assert(command_pack(opcode, dst, src, imm, &word));
+
+  expect_unpack(word, opcode, dst, src, imm);
+}
+
+static void test_unpack(void) {
+  expect_unpack(UINT32_C(0x00000000), 0, 0, 0, 0);
+  expect_unpack(UINT32_C(0x0C41002A), 3, 2, 1, 42);
+  expect_unpack(UINT32_MAX, 63, 31, 31, 65535);
+
+  expect_unpack(UINT32_C(0xFC000000), 63, 0, 0, 0);
+  expect_unpack(UINT32_C(0x03E00000), 0, 31, 0, 0);
+  expect_unpack(UINT32_C(0x001F0000), 0, 0, 31, 0);
+  expect_unpack(UINT32_C(0x0000FFFF), 0, 0, 0, 65535);
+
+  expect_unpack(UINT32_C(0x80000000), 32, 0, 0, 0);
+  expect_unpack(UINT32_C(0x12345678), 4, 17, 20, 22136);
+
+  for (uint32_t i = 0; i <= COMMAND_OPCODE_MAX; ++i) {
+    expect_round_trip(i, 2, 1, 42);
+  }
+
+  for (uint32_t i = 0; i <= COMMAND_DST_MAX; ++i) {
+    expect_round_trip(3, i, 1, 42);
+  }
+
+  for (uint32_t i = 0; i <= COMMAND_SRC_MAX; ++i) {
+    expect_round_trip(3, 2, i, 42);
+  }
+
+  for (uint32_t i = 0; i <= COMMAND_IMM_MAX; ++i) {
+    expect_round_trip(3, 2, 1, i);
+  }
+}
+
 int main(void) {
   assert(command_fields_valid(0, 0, 0, 0));
   assert(command_fields_valid(3, 2, 1, 42));
@@ -72,6 +127,9 @@ int main(void) {
 
   test_pack();
   puts("command packing tests: PASS");
+
+  test_unpack();
+  puts("command unpacking and round-trip tests: PASS");
 
   return 0;
 }

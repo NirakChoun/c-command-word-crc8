@@ -1,3 +1,4 @@
+
 #include "command_word.h"
 
 #include <stddef.h>
@@ -30,4 +31,14 @@ bool command_pack(uint32_t opcode, uint32_t dst, uint32_t src, uint32_t imm,
       (opcode << OPCODE_SHIFT) | (dst << DST_SHIFT) | (src << SRC_SHIFT) | imm;
 
   return true;
+}
+
+command_fields command_unpack(uint32_t word) {
+  command_fields fields = {.opcode =
+                               (word >> OPCODE_SHIFT) & COMMAND_OPCODE_MAX,
+                           .dst = (word >> DST_SHIFT) & COMMAND_DST_MAX,
+                           .src = (word >> SRC_SHIFT) & COMMAND_SRC_MAX,
+                           .imm = word & COMMAND_IMM_MAX};
+
+  return fields;
 }

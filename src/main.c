@@ -1,3 +1,4 @@
+
 #include "cli_parse.h"
 #include "command_word.h"
 
@@ -12,11 +13,6 @@ enum { CLI_SUCCESS = 0, CLI_INPUT_ERROR = 1, CLI_INTERNAL_ERROR = 2 };
 static int input_error(const char *message) {
   fprintf(stderr, "error: %s\n", message);
   return CLI_INPUT_ERROR;
-}
-
-static int execution_pending(void) {
-  fputs("error: command execution is not implemented yet\n", stderr);
-  return CLI_INTERNAL_ERROR;
 }
 
 static void print_help(void) {
@@ -46,6 +42,16 @@ static bool parse_field(const char *text, const char *name, uint32_t maximum,
   return false;
 }
 
+static void print_word_fields(uint32_t word) {
+  command_fields fields = command_unpack(word);
+
+  printf("word: 0x%08" PRIX32 "\n", word);
+
+  printf("fields: opcode=%" PRIu32 " dst=%" PRIu32 " src=%" PRIu32
+         " imm=%" PRIu32 "\n",
+         fields.opcode, fields.dst, fields.src, fields.imm);
+}
+
 static int handle_pack(int argc, char *argv[]) {
   if (argc != 6) {
     return input_error("pack requires exactly 4 fields");
@@ -70,7 +76,7 @@ static int handle_pack(int argc, char *argv[]) {
     return CLI_INTERNAL_ERROR;
   }
 
-  printf("word: 0x%08" PRIX32 "\n", word);
+  print_word_fields(word);
   return CLI_SUCCESS;
 }
 
@@ -85,7 +91,8 @@ static int handle_unpack(int argc, char *argv[]) {
     return input_error("word must be 0x followed by 1 to 8 hexadecimal digits");
   }
 
-  return execution_pending();
+  print_word_fields(word);
+  return CLI_SUCCESS;
 }
 
 int main(int argc, char *argv[]) {
@@ -105,6 +112,7 @@ int main(int argc, char *argv[]) {
     if (argc != 2) {
       return input_error("--help takes no arguments");
     }
+
     print_help();
     return CLI_SUCCESS;
   }

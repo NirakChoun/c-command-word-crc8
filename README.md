@@ -3,7 +3,7 @@
 
 A portable C23 project demonstrating fixed-width binary command encoding, decoding, byte serialization, and CRC-8 error detection.
 
-**Status:** Implementation in progress. Command-field validation, safe numeric parsing, CLI dispatch, input-error handling, and 32-bit command-word packing are implemented and tested. Command unpacking, byte serialization, and CRC computation are pending.
+**Status:** Implementation in progress. Command-field validation, safe numeric parsing, CLI dispatch, input-error handling, 32-bit command-word packing, unpacking, and round-trip verification are implemented and tested. Byte serialization and CRC computation are pending.
 
 ## Motivation
 
@@ -24,9 +24,11 @@ The project uses a 32-bit unsigned command word.
 | Source | 20-16 | 5 | 0-31 |
 | Immediate | 15-0 | 16 | 0-65535 |
 
-Fields are validated before packing. Packing uses explicit left shifts and bitwise OR to combine non-overlapping fields. The planned unpacking implementation will use masks and right shifts to recover the original fields.
+Fields are validated before packing. Packing uses explicit left shifts and bitwise OR to combine non-overlapping fields. Unpacking uses right shifts and masks to recover the original fields.
 
 Invalid field values are rejected rather than silently truncated or masked into the permitted range.
+
+Every 32-bit unsigned word is structurally valid in this command format. Packing and unpacking are verified using known-answer vectors and round-trip tests.
 
 ## Planned Byte Serialization
 
@@ -73,17 +75,17 @@ Generated build artifacts are excluded from version control.
 
 See [Design Specification](docs/design.md) for the complete technical contract.
 
-## Planned CLI
+## CLI
 
-The completed executable will support:
+The executable supports:
 
 - `pack <opcode> <dst> <src> <imm>`
 - `unpack <word>`
 - `--help`
 
-The pack command currently produces the encoded 32-bit word. Valid unpack requests temporarily report that command execution is not implemented yet.
+Both pack and unpack currently produce the encoded 32-bit word and its decoded fields.
 
-The complete output format, including decoded fields, serialized bytes, and CRC values, will be introduced in later implementation stages.
+The complete output format, including serialized bytes and CRC values, will be introduced in later implementation stages.
 
 ### Current Usage Examples
 
@@ -97,6 +99,20 @@ Expected output:
 
 ```text
 word: 0x0C41002A
+fields: opcode=3 dst=2 src=1 imm=42
+```
+
+Unpack a command word:
+
+```sh
+./build/c-command-word-crc8 unpack 0x0C41002A
+```
+
+Expected output:
+
+```text
+word: 0x0C41002A
+fields: opcode=3 dst=2 src=1 imm=42
 ```
 
 Pack the maximum permitted field values:
@@ -109,6 +125,7 @@ Expected output:
 
 ```text
 word: 0xFFFFFFFF
+fields: opcode=63 dst=31 src=31 imm=65535
 ```
 
 Attempt to pack an invalid opcode:
@@ -135,7 +152,7 @@ Display command-line usage:
 |---|---|
 | 0 | Successful operation |
 | 1 | Invalid command-line input |
-| 2 | Internal failure or temporarily unavailable command execution |
+| 2 | Internal failure |
 
 Normal results and help information are written to standard output. Error messages are written to standard error.
 
@@ -191,10 +208,17 @@ The current test suites cover:
 - Command dispatch and help output
 - Minimum and maximum command-field values
 - Individual command-field bit positions
-- Known-answer command-word encoding
+- Known-answer command-word encoding and decoding
 - Output preservation when packing fails
 - Null output-pointer rejection
+- Pack/unpack round-trip verification
+- Unpack/pack round-trip verification
+- Independent sweeps of every valid value in each command field
 - Exact CLI output, error messages, and exit statuses
+
+The command-word tests perform 65,664 round-trip loop iterations across four independent field sweeps. These sweeps cover every valid value of each individual field, rather than every possible combination of all four fields.
+
+The CLI integration suite contains 29 test cases.
 
 Unit tests and CLI integration tests are executed against debug and optimized builds.
 

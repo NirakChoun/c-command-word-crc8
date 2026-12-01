@@ -52,35 +52,60 @@ check_case help 0 "$help_text" '' --help
 check_case missing 1 '' 'error: expected pack, unpack, or --help'
 check_case unknown 1 '' 'error: expected pack, unpack, or --help' foo
 check_case help-extra 1 '' 'error: --help takes no arguments' --help x
+
 check_case pack-missing 1 '' 'error: pack requires exactly 4 fields' pack 3 2 1
 check_case pack-extra 1 '' 'error: pack requires exactly 4 fields' pack 3 2 1 42 0
 check_case unpack-missing 1 '' 'error: unpack requires exactly 1 word' unpack
 check_case unpack-extra 1 '' 'error: unpack requires exactly 1 word' unpack 0x1 0x2
+
 check_case opcode-range 1 '' 'error: opcode out of range (0..63)' pack 64 2 1 42
 check_case dst-range 1 '' 'error: dst out of range (0..31)' pack 3 32 1 42
 check_case src-range 1 '' 'error: src out of range (0..31)' pack 3 2 32 42
 check_case imm-range 1 '' 'error: imm out of range (0..65535)' pack 3 2 1 65536
+
 check_case malformed 1 '' 'error: src must contain decimal digits only' pack 3 2 abc 42
 check_case first-error 1 '' 'error: opcode out of range (0..63)' pack 64 abc 1 42
 check_case syntax-first 1 '' 'error: opcode must contain decimal digits only' pack 999x 2 1 42
+
 check_case bad-word 1 '' 'error: word must be 0x followed by 1 to 8 hexadecimal digits' unpack 0xG1
 check_case long-word 1 '' 'error: word must be 0x followed by 1 to 8 hexadecimal digits' unpack 0x000000001
 
+# Packing
+check_case valid-pack 0 'word: 0x0C41002A
+fields: opcode=3 dst=2 src=1 imm=42' '' pack 3 2 1 42
 
-# Successful command packing.
-check_case valid-pack 0 'word: 0x0C41002A' '' pack 3 2 1 42
-check_case leading-zeros 0 'word: 0x0C41002A' '' pack 003 02 01 0042
-check_case zero-pack 0 'word: 0x00000000' '' pack 0 0 0 0
-check_case max-pack 0 'word: 0xFFFFFFFF' '' pack 63 31 31 65535
+check_case leading-zeros 0 'word: 0x0C41002A
+fields: opcode=3 dst=2 src=1 imm=42' '' pack 003 02 01 0042
 
-# Verify the position of each individual field.
-check_case opcode-bits 0 'word: 0xFC000000' '' pack 63 0 0 0
-check_case dst-bits 0 'word: 0x03E00000' '' pack 0 31 0 0
-check_case src-bits 0 'word: 0x001F0000' '' pack 0 0 31 0
-check_case imm-bits 0 'word: 0x0000FFFF' '' pack 0 0 0 65535
+check_case zero-pack 0 'word: 0x00000000
+fields: opcode=0 dst=0 src=0 imm=0' '' pack 0 0 0 0
 
-# Unpacking remains pending until Stage 3.
-pending='error: command execution is not implemented yet'
-check_case valid-unpack 2 '' "$pending" unpack 0x0C41002A
+check_case max-pack 0 'word: 0xFFFFFFFF
+fields: opcode=63 dst=31 src=31 imm=65535' '' pack 63 31 31 65535
+
+check_case opcode-bits 0 'word: 0xFC000000
+fields: opcode=63 dst=0 src=0 imm=0' '' pack 63 0 0 0
+
+check_case dst-bits 0 'word: 0x03E00000
+fields: opcode=0 dst=31 src=0 imm=0' '' pack 0 31 0 0
+
+check_case src-bits 0 'word: 0x001F0000
+fields: opcode=0 dst=0 src=31 imm=0' '' pack 0 0 31 0
+
+check_case imm-bits 0 'word: 0x0000FFFF
+fields: opcode=0 dst=0 src=0 imm=65535' '' pack 0 0 0 65535
+
+# Unpacking
+check_case valid-unpack 0 'word: 0x0C41002A
+fields: opcode=3 dst=2 src=1 imm=42' '' unpack 0x0C41002A
+
+check_case zero-unpack 0 'word: 0x00000000
+fields: opcode=0 dst=0 src=0 imm=0' '' unpack 0x0
+
+check_case max-unpack 0 'word: 0xFFFFFFFF
+fields: opcode=63 dst=31 src=31 imm=65535' '' unpack 0xffffffff
+
+check_case arbitrary-unpack 0 'word: 0x12345678
+fields: opcode=4 dst=17 src=20 imm=22136' '' unpack 0x12345678
 
 printf 'CLI integration tests: PASS (%s cases)\n' "$count"
