@@ -3,7 +3,7 @@
 
 A portable C23 project demonstrating fixed-width binary command encoding, decoding, byte serialization, and CRC-8 error detection.
 
-**Status:** Implementation in progress. Command-field validation, safe numeric parsing, CLI dispatch, input-error handling, 32-bit command-word packing, unpacking, round-trip verification, canonical byte serialization, and bit-by-bit CRC-8 computation are implemented and tested. The lookup-table CRC implementation and final integration are pending.
+**Status:** All core functionality is implemented and tested, including command-field validation, safe numeric parsing, packing, unpacking, canonical byte serialization, bit-by-bit CRC-8, lookup-table CRC-8, and checksum agreement verification. Final build configuration and project verification are pending.
 
 ## Motivation
 
@@ -66,7 +66,7 @@ The project uses CRC-8/SMBUS:
 - Final XOR: `0x00`
 - Check vector: `"123456789"` -> `0xF4`
 
-The bit-by-bit implementation is complete. A lookup-table implementation will be introduced in the next stage.
+Two implementations are provided: bit-by-bit and lookup-table.
 
 ### Bit-by-Bit Algorithm
 
@@ -76,9 +76,38 @@ Each byte is XORed into the current remainder. Eight bit-processing iterations t
 
 Explicit masking and unsigned arithmetic maintain the eight-bit remainder.
 
-For an input of n bytes, the algorithm performs 8n bit-processing iterations, with O(n) time complexity and O(1) auxiliary space complexity.
+### Lookup-Table Algorithm
 
-The CRC interface accepts a read-only byte buffer and its length. It does not depend on command-word encoding, host byte order, or CLI formatting.
+The lookup-table implementation replaces the eight bit-processing iterations per byte with a precomputed table lookup.
+
+The table contains 256 constant eight-bit values, corresponding to every possible result of XORing the current remainder with the next input byte.
+
+Each table entry is the polynomial remainder of its index multiplied by x^8, divided by the generator polynomial x^8 + x^2 + x + 1 over GF(2).
+
+The remainder is updated using:
+
+```c
+uint8_t index = (uint8_t)(remainder ^ data[i]);
+remainder = crc8_lut[index];
+```
+
+The fixed table is private to the CRC translation unit and requires no runtime initialization or mutable global state.
+
+### Algorithm Trade-Offs
+
+| Property | Bit-by-Bit | Lookup-Table |
+|---|---|---|
+| Time complexity | O(n) | O(n) |
+| Auxiliary space complexity | O(1) | O(1) |
+| Additional table storage | None | 256 bytes |
+| Processing per input byte | 8 bit iterations | 1 table lookup |
+| Runtime table initialization | None | None |
+
+Both algorithms process the same canonical byte sequence and produce the same CRC-8 result.
+
+The lookup-table implementation trades additional constant data storage for fewer repeated computational operations. Actual performance depends on the compiler and target architecture and has not been benchmarked.
+
+The CRC interfaces accept a read-only byte buffer and its length. They do not depend on command-word encoding, host byte order, or CLI formatting.
 
 ### Known-Answer Vectors
 
@@ -92,11 +121,11 @@ The CRC interface accepts a read-only byte buffer and its length. It does not de
 | `12 34 56 78` | `0x1C` |
 | `01 02 03 04` | `0xE3` |
 
-The lookup-table implementation will be tested against known-answer vectors and the bit-by-bit implementation.
+Both implementations are verified against known-answer vectors and each other.
 
 CRC provides error detection. It does not provide cryptographic authentication, encryption, or guaranteed detection of every possible corruption.
 
-## Planned Architecture
+## Architecture
 
 - `include/` - Public C interfaces
 - `src/` - Command-word logic, CRC algorithms, CLI
@@ -122,11 +151,11 @@ The executable supports:
 - `unpack <word>`
 - `--help`
 
-Both pack and unpack currently produce the encoded 32-bit word, decoded fields, canonical serialized bytes, and bit-by-bit CRC-8.
+Both pack and unpack produce the encoded 32-bit word, decoded fields, canonical serialized bytes, both CRC-8 values, and checksum agreement status.
 
-The lookup-table CRC value and agreement verification will be introduced in the next implementation stage.
+Checksum agreement is verified before any successful report is printed. If the two implementations disagree, the application reports an internal error.
 
-### Current Usage Examples
+### Usage Examples
 
 Pack a valid command:
 
@@ -141,6 +170,8 @@ word: 0x0C41002A
 fields: opcode=3 dst=2 src=1 imm=42
 bytes: 0C 41 00 2A
 crc8-bitwise: 0xD3
+crc8-table: 0xD3
+crc8-match: yes
 ```
 
 Unpack a command word:
@@ -156,6 +187,8 @@ word: 0x0C41002A
 fields: opcode=3 dst=2 src=1 imm=42
 bytes: 0C 41 00 2A
 crc8-bitwise: 0xD3
+crc8-table: 0xD3
+crc8-match: yes
 ```
 
 Pack the maximum permitted field values:
@@ -171,6 +204,8 @@ word: 0xFFFFFFFF
 fields: opcode=63 dst=31 src=31 imm=65535
 bytes: FF FF FF FF
 crc8-bitwise: 0xDE
+crc8-table: 0xDE
+crc8-match: yes
 ```
 
 Unpack a word with distinct byte values:
@@ -186,6 +221,8 @@ word: 0x01020304
 fields: opcode=0 dst=8 src=2 imm=772
 bytes: 01 02 03 04
 crc8-bitwise: 0xE3
+crc8-table: 0xE3
+crc8-match: yes
 ```
 
 Attempt to pack an invalid opcode:
@@ -215,6 +252,12 @@ Display command-line usage:
 | 2 | Internal failure |
 
 Normal results and help information are written to standard output. Error messages are written to standard error.
+
+An internal CRC disagreement produces the following standard-error message with no standard output:
+
+```text
+error: CRC implementation mismatch
+```
 
 ## Development and Verification
 
@@ -273,8 +316,7 @@ The current test suites cover:
 - Known-answer command-word encoding and decoding
 - Output preservation when packing fails
 - Null output-pointer rejection
-- Pack/unpack round-trip verification
-- Unpack/pack round-trip verification
+- Pack/unpack and unpack/pack round-trip verification
 - Independent sweeps of every valid value in each command field
 - Known-answer byte serialization
 - Most-significant-first byte ordering
@@ -283,19 +325,26 @@ The current test suites cover:
 - Empty and single-byte CRC inputs
 - Intermediate CRC remainders at byte boundaries
 - Known-answer command-byte CRC values
+- Exhaustive single-byte and two-byte CRC equivalence
+- CRC equivalence across multiple input lengths
 - Exact CLI output, error messages, and exit statuses
 
-The command-word tests perform 65,664 round-trip loop iterations across four independent field sweeps. These sweeps cover every valid value of each individual field, rather than every possible combination of all four fields.
+The command-word tests perform 65,664 round-trip loop iterations across four independent field sweeps.
 
 Serialization tests include seven known-answer vectors and 1,024 byte-position sweep iterations.
 
-The bit-by-bit CRC unit tests contain 15 assertions.
+The CRC unit tests evaluate 66,079 assertions per build:
+
+- 30 known-answer assertions across both implementations
+- 256 single-byte equivalence assertions
+- 65,536 two-byte equivalence assertions
+- 257 equivalence assertions for input lengths from 0 to 256 bytes
 
 The CLI integration suite contains 32 test cases.
 
-Unit tests and CLI integration tests are executed against debug and optimized builds.
+Unit tests and CLI integration tests are executed against debug and optimized builds with assertions enabled.
 
-A Makefile providing standardized build and test targets will be introduced in a later implementation stage.
+A Makefile providing standardized build and test targets will be introduced during final integration.
 
 Successful tests and sanitizer runs provide evidence of correctness but do not prove the absence of all defects or undefined behavior.
 

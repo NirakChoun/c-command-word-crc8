@@ -1,3 +1,4 @@
+
 #include "cli_parse.h"
 #include "command_word.h"
 #include "crc8.h"
@@ -42,10 +43,17 @@ static bool parse_field(const char *text, const char *name, uint32_t maximum,
   return false;
 }
 
-static void print_command(uint32_t word) {
+static int print_command(uint32_t word) {
   command_fields fields = command_unpack(word);
   command_bytes bytes = command_serialize(word);
-  uint8_t crc = crc8_bitwise(bytes.data, sizeof bytes.data);
+
+  uint8_t bitwise = crc8_bitwise(bytes.data, sizeof bytes.data);
+  uint8_t table = crc8_table(bytes.data, sizeof bytes.data);
+
+  if (bitwise != table) {
+    fputs("error: CRC implementation mismatch\n", stderr);
+    return CLI_INTERNAL_ERROR;
+  }
 
   printf("word: 0x%08" PRIX32 "\n", word);
 
@@ -57,7 +65,11 @@ static void print_command(uint32_t word) {
          (unsigned int)bytes.data[1], (unsigned int)bytes.data[2],
          (unsigned int)bytes.data[3]);
 
-  printf("crc8-bitwise: 0x%02X\n", (unsigned int)crc);
+  printf("crc8-bitwise: 0x%02X\n", (unsigned int)bitwise);
+  printf("crc8-table: 0x%02X\n", (unsigned int)table);
+  puts("crc8-match: yes");
+
+  return CLI_SUCCESS;
 }
 
 static int handle_pack(int argc, char *argv[]) {
@@ -84,8 +96,7 @@ static int handle_pack(int argc, char *argv[]) {
     return CLI_INTERNAL_ERROR;
   }
 
-  print_command(word);
-  return CLI_SUCCESS;
+  return print_command(word);
 }
 
 static int handle_unpack(int argc, char *argv[]) {
@@ -99,8 +110,7 @@ static int handle_unpack(int argc, char *argv[]) {
     return input_error("word must be 0x followed by 1 to 8 hexadecimal digits");
   }
 
-  print_command(word);
-  return CLI_SUCCESS;
+  return print_command(word);
 }
 
 int main(int argc, char *argv[]) {
