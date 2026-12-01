@@ -2,7 +2,7 @@
 
 A portable C23 project demonstrating fixed-width binary command encoding, decoding, byte serialization, and CRC-8 error detection.
 
-**Status:** Implementation in progress. Command-field validation and numeric parsing have been implemented and unit tested. The CLI, command packing, serialization, and CRC algorithms are not yet implemented.
+**Status:** Implementation in progress. Command-field validation, safe numeric parsing, command dispatch, help, and CLI input-error handling are implemented and tested. Command encoding, decoding, serialization, and CRC computation are pending.
 
 ## Motivation
 
@@ -70,7 +70,7 @@ The completed executable will support:
 - `unpack <word>`
 - `--help`
 
-The CLI is not yet implemented.
+Command dispatch, argument validation, and help are implemented. Valid pack and unpack requests temporarily report that command execution is not implemented yet.
 
 ## Development and Verification
 

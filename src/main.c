@@ -1,0 +1,110 @@
+#include "cli_parse.h"
+#include "command_word.h"
+
+#include <inttypes.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+enum { CLI_SUCCESS = 0, CLI_INPUT_ERROR = 1, CLI_INTERNAL_ERROR = 2 };
+
+static int input_error(const char *message) {
+  fprintf(stderr, "error: %s\n", message);
+  return CLI_INPUT_ERROR;
+}
+
+static int execution_pending(void) {
+  fputs("error: command execution is not implemented yet\n", stderr);
+  return CLI_INTERNAL_ERROR;
+}
+
+static void print_help(void) {
+  puts("Usage:\n"
+       "  c-command-word-crc8 pack <opcode> <dst> <src> <imm>\n"
+       "  c-command-word-crc8 unpack <word>\n"
+       "  c-command-word-crc8 --help\n"
+       "Fields: unsigned decimal; opcode=0..63 dst=0..31 "
+       "src=0..31 imm=0..65535\n"
+       "Word: 0x followed by 1..8 hexadecimal digits");
+}
+
+static bool parse_field(const char *text, const char *name, uint32_t maximum,
+                        uint32_t *value) {
+  cli_parse_status status = cli_parse_decimal(text, maximum, value);
+
+  if (status == CLI_PARSE_OK) {
+    return true;
+  }
+
+  if (status == CLI_PARSE_SYNTAX_ERROR) {
+    fprintf(stderr, "error: %s must contain decimal digits only\n", name);
+  } else {
+    fprintf(stderr, "error: %s out of range (0..%" PRIu32 ")\n", name, maximum);
+  }
+
+  return false;
+}
+
+static int handle_pack(int argc, char *argv[]) {
+  if (argc != 6) {
+    return input_error("pack requires exactly 4 fields");
+  }
+
+  uint32_t opcode;
+  uint32_t dst;
+  uint32_t src;
+  uint32_t imm;
+
+  if (!parse_field(argv[2], "opcode", COMMAND_OPCODE_MAX, &opcode) ||
+      !parse_field(argv[3], "dst", COMMAND_DST_MAX, &dst) ||
+      !parse_field(argv[4], "src", COMMAND_SRC_MAX, &src) ||
+      !parse_field(argv[5], "imm", COMMAND_IMM_MAX, &imm)) {
+    return CLI_INPUT_ERROR;
+  }
+
+  if (!command_fields_valid(opcode, dst, src, imm)) {
+    fputs("error: internal command encoding failure\n", stderr);
+    return CLI_INTERNAL_ERROR;
+  }
+
+  return execution_pending();
+}
+
+static int handle_unpack(int argc, char *argv[]) {
+  if (argc != 3) {
+    return input_error("unpack requires exactly 1 word");
+  }
+
+  uint32_t word;
+
+  if (cli_parse_hex_word(argv[2], &word) != CLI_PARSE_OK) {
+    return input_error("word must be 0x followed by 1 to 8 hexadecimal digits");
+  }
+
+  return execution_pending();
+}
+
+int main(int argc, char *argv[]) {
+  if (argc < 2) {
+    return input_error("expected pack, unpack, or --help");
+  }
+
+  if (strcmp(argv[1], "pack") == 0) {
+    return handle_pack(argc, argv);
+  }
+
+  if (strcmp(argv[1], "unpack") == 0) {
+    return handle_unpack(argc, argv);
+  }
+
+  if (strcmp(argv[1], "--help") == 0) {
+    if (argc != 2) {
+      return input_error("--help takes no arguments");
+    }
+    print_help();
+    return CLI_SUCCESS;
+  }
+
+  return input_error("expected pack, unpack, or --help");
+}
