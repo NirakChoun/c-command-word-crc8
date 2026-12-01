@@ -18,4 +18,7 @@ bool command_imm_valid(uint32_t imm);
 bool command_fields_valid(uint32_t opcode, uint32_t dst, uint32_t src,
                           uint32_t imm);
 
+bool command_pack(uint32_t opcode, uint32_t dst, uint32_t src, uint32_t imm,
+                  uint32_t *result);
+
 #endif

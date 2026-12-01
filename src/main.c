@@ -63,12 +63,15 @@ static int handle_pack(int argc, char *argv[]) {
     return CLI_INPUT_ERROR;
   }
 
-  if (!command_fields_valid(opcode, dst, src, imm)) {
+  uint32_t word;
+
+  if (!command_pack(opcode, dst, src, imm, &word)) {
     fputs("error: internal command encoding failure\n", stderr);
     return CLI_INTERNAL_ERROR;
   }
 
-  return execution_pending();
+  printf("word: 0x%08" PRIX32 "\n", word);
+  return CLI_SUCCESS;
 }
 
 static int handle_unpack(int argc, char *argv[]) {

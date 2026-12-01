@@ -1,5 +1,8 @@
-
 #include "command_word.h"
+
+#include <stddef.h>
+
+enum { OPCODE_SHIFT = 26, DST_SHIFT = 21, SRC_SHIFT = 16 };
 
 bool command_opcode_valid(uint32_t opcode) {
   return opcode <= COMMAND_OPCODE_MAX;
@@ -15,4 +18,16 @@ bool command_fields_valid(uint32_t opcode, uint32_t dst, uint32_t src,
                           uint32_t imm) {
   return command_opcode_valid(opcode) && command_dst_valid(dst) &&
          command_src_valid(src) && command_imm_valid(imm);
+}
+
+bool command_pack(uint32_t opcode, uint32_t dst, uint32_t src, uint32_t imm,
+                  uint32_t *result) {
+  if (result == NULL || !command_fields_valid(opcode, dst, src, imm)) {
+    return false;
+  }
+
+  *result =
+      (opcode << OPCODE_SHIFT) | (dst << DST_SHIFT) | (src << SRC_SHIFT) | imm;
+
+  return true;
 }

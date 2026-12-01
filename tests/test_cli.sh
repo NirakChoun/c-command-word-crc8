@@ -66,9 +66,21 @@ check_case syntax-first 1 '' 'error: opcode must contain decimal digits only' pa
 check_case bad-word 1 '' 'error: word must be 0x followed by 1 to 8 hexadecimal digits' unpack 0xG1
 check_case long-word 1 '' 'error: word must be 0x followed by 1 to 8 hexadecimal digits' unpack 0x000000001
 
+
+# Successful command packing.
+check_case valid-pack 0 'word: 0x0C41002A' '' pack 3 2 1 42
+check_case leading-zeros 0 'word: 0x0C41002A' '' pack 003 02 01 0042
+check_case zero-pack 0 'word: 0x00000000' '' pack 0 0 0 0
+check_case max-pack 0 'word: 0xFFFFFFFF' '' pack 63 31 31 65535
+
+# Verify the position of each individual field.
+check_case opcode-bits 0 'word: 0xFC000000' '' pack 63 0 0 0
+check_case dst-bits 0 'word: 0x03E00000' '' pack 0 31 0 0
+check_case src-bits 0 'word: 0x001F0000' '' pack 0 0 31 0
+check_case imm-bits 0 'word: 0x0000FFFF' '' pack 0 0 0 65535
+
+# Unpacking remains pending until Stage 3.
 pending='error: command execution is not implemented yet'
-check_case valid-pack 2 '' "$pending" pack 3 2 1 42
 check_case valid-unpack 2 '' "$pending" unpack 0x0C41002A
-check_case leading-zeros 2 '' "$pending" pack 003 02 01 0042
 
 printf 'CLI integration tests: PASS (%s cases)\n' "$count"

@@ -1,8 +1,9 @@
+
 # Command-Word Packer + CRC-8
 
 A portable C23 project demonstrating fixed-width binary command encoding, decoding, byte serialization, and CRC-8 error detection.
 
-**Status:** Implementation in progress. Command-field validation, safe numeric parsing, command dispatch, help, and CLI input-error handling are implemented and tested. Command encoding, decoding, serialization, and CRC computation are pending.
+**Status:** Implementation in progress. Command-field validation, safe numeric parsing, CLI dispatch, input-error handling, and 32-bit command-word packing are implemented and tested. Command unpacking, byte serialization, and CRC computation are pending.
 
 ## Motivation
 
@@ -16,18 +17,20 @@ This is an educational command-format utility, not a hardware driver, assembler,
 
 The project uses a 32-bit unsigned command word.
 
-| Field | Bits | Width | Valid range |
+| Field | Bits | Width | Valid Range |
 |---|---|---|---|
 | Opcode | 31-26 | 6 | 0-63 |
 | Destination | 25-21 | 5 | 0-31 |
 | Source | 20-16 | 5 | 0-31 |
 | Immediate | 15-0 | 16 | 0-65535 |
 
-Fields are validated before packing. Packing and unpacking use explicit masks and shifts.
+Fields are validated before packing. Packing uses explicit left shifts and bitwise OR to combine non-overlapping fields. The planned unpacking implementation will use masks and right shifts to recover the original fields.
 
-## Byte Serialization
+Invalid field values are rejected rather than silently truncated or masked into the permitted range.
 
-Commands are serialized into four octets, most-significant byte first.
+## Planned Byte Serialization
+
+Commands will be serialized into four octets, most-significant byte first.
 
 Example:
 
@@ -36,7 +39,7 @@ Example:
 - Serialized bytes: `0C 41 00 2A`
 - Expected CRC-8: `0xD3`
 
-Serialization is independent of host byte order.
+The serialization implementation will be independent of host byte order.
 
 ## CRC Specification
 
@@ -52,13 +55,21 @@ The project uses CRC-8/SMBUS:
 
 Two implementations are planned: bit-by-bit and lookup-table.
 
+Both implementations will operate on the canonical serialized bytes and will be tested against known-answer vectors and each other.
+
 ## Planned Architecture
 
 - `include/` - Public C interfaces
 - `src/` - Command-word logic, CRC algorithms, CLI
 - `tests/` - Unit and integration tests
 - `docs/` - Architecture and design specifications
-- `Makefile` - Debug, release, and test builds
+- `build/` - Generated executables and debugging artifacts
+- `compile_flags.txt` - Compilation flags for clangd
+- `Makefile` - Planned debug, release, and test build targets
+
+Core computation is separated from command-line input, output formatting, and error reporting.
+
+Generated build artifacts are excluded from version control.
 
 See [Design Specification](docs/design.md) for the complete technical contract.
 
@@ -70,23 +81,126 @@ The completed executable will support:
 - `unpack <word>`
 - `--help`
 
-Command dispatch, argument validation, and help are implemented. Valid pack and unpack requests temporarily report that command execution is not implemented yet.
+The pack command currently produces the encoded 32-bit word. Valid unpack requests temporarily report that command execution is not implemented yet.
+
+The complete output format, including decoded fields, serialized bytes, and CRC values, will be introduced in later implementation stages.
+
+### Current Usage Examples
+
+Pack a valid command:
+
+```sh
+./build/c-command-word-crc8 pack 3 2 1 42
+```
+
+Expected output:
+
+```text
+word: 0x0C41002A
+```
+
+Pack the maximum permitted field values:
+
+```sh
+./build/c-command-word-crc8 pack 63 31 31 65535
+```
+
+Expected output:
+
+```text
+word: 0xFFFFFFFF
+```
+
+Attempt to pack an invalid opcode:
+
+```sh
+./build/c-command-word-crc8 pack 64 2 1 42
+```
+
+Expected standard error:
+
+```text
+error: opcode out of range (0..63)
+```
+
+Display command-line usage:
+
+```sh
+./build/c-command-word-crc8 --help
+```
+
+### Exit Status
+
+| Status | Meaning |
+|---|---|
+| 0 | Successful operation |
+| 1 | Invalid command-line input |
+| 2 | Internal failure or temporarily unavailable command execution |
+
+Normal results and help information are written to standard output. Error messages are written to standard error.
 
 ## Development and Verification
 
-Implementation will proceed incrementally through validation, encoding, decoding, serialization, CRC algorithms, and automated testing.
+Implementation proceeds incrementally through validation, encoding, decoding, serialization, CRC algorithms, and automated testing.
 
-The target toolchain is Apple Clang with C23 support or its supported `c2x` spelling.
+### Toolchain
+
+The primary development toolchain is LLVM 22 Clang, installed through Homebrew on macOS (Apple Silicon).
+
+The project targets C23. Other compatible Clang toolchains may be used, including those that require the `-std=c2x` spelling.
+
+Homebrew LLVM is used for local development because AddressSanitizer encountered a runtime issue with the installed Apple Clang toolchain.
+
+### Compiler Diagnostics
 
 Required warning flags:
 
-`-Wall -Wextra -Wpedantic -Wconversion`
+```text
+-Wall -Wextra -Wpedantic -Wconversion
+```
 
-Planned debug builds use `-O0 -g -fsanitize=address,undefined`.
+### Debug Configuration
 
-Planned release builds use `-O2`.
+Debug builds use:
 
-Build commands and test results will be documented after implementation and verification.
+```text
+-O0 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
+```
+
+AddressSanitizer and UndefinedBehaviorSanitizer help detect memory-access errors and supported classes of undefined behavior during testing.
+
+### Release Configuration
+
+Release builds use:
+
+```text
+-O2
+```
+
+Optimized builds are tested to verify that the expected functionality is preserved under compiler optimization.
+
+### Testing
+
+The current test suites cover:
+
+- Command-field range validation
+- Safe decimal and hexadecimal parsing
+- Numeric overflow prevention
+- Malformed command-line input
+- Argument-count validation
+- Command dispatch and help output
+- Minimum and maximum command-field values
+- Individual command-field bit positions
+- Known-answer command-word encoding
+- Output preservation when packing fails
+- Null output-pointer rejection
+- Exact CLI output, error messages, and exit statuses
+
+Unit tests and CLI integration tests are executed against debug and optimized builds.
+
+A Makefile providing standardized build and test targets will be introduced in a later implementation stage.
+
+Successful tests and sanitizer runs provide evidence of correctness but do not prove the absence of all defects or undefined behavior.
 
 ## License
 
