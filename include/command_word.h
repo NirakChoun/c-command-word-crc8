@@ -1,0 +1,21 @@
+
+#ifndef COMMAND_WORD_H
+#define COMMAND_WORD_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define COMMAND_OPCODE_MAX UINT32_C(63)
+#define COMMAND_DST_MAX UINT32_C(31)
+#define COMMAND_SRC_MAX UINT32_C(31)
+#define COMMAND_IMM_MAX UINT32_C(65535) // Immediate Value
+
+bool command_opcode_valid(uint32_t opcode);
+bool command_dst_valid(uint32_t dst);
+bool command_src_valid(uint32_t src);
+bool command_imm_valid(uint32_t imm);
+
+bool command_fields_valid(uint32_t opcode, uint32_t dst, uint32_t src,
+                          uint32_t imm);
+
+#endif
