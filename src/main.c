@@ -1,6 +1,6 @@
-
 #include "cli_parse.h"
 #include "command_word.h"
+#include "crc8.h"
 
 #include <inttypes.h>
 #include <stdbool.h>
@@ -45,6 +45,7 @@ static bool parse_field(const char *text, const char *name, uint32_t maximum,
 static void print_command(uint32_t word) {
   command_fields fields = command_unpack(word);
   command_bytes bytes = command_serialize(word);
+  uint8_t crc = crc8_bitwise(bytes.data, sizeof bytes.data);
 
   printf("word: 0x%08" PRIX32 "\n", word);
 
@@ -55,6 +56,8 @@ static void print_command(uint32_t word) {
   printf("bytes: %02X %02X %02X %02X\n", (unsigned int)bytes.data[0],
          (unsigned int)bytes.data[1], (unsigned int)bytes.data[2],
          (unsigned int)bytes.data[3]);
+
+  printf("crc8-bitwise: 0x%02X\n", (unsigned int)crc);
 }
 
 static int handle_pack(int argc, char *argv[]) {

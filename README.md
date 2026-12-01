@@ -3,7 +3,7 @@
 
 A portable C23 project demonstrating fixed-width binary command encoding, decoding, byte serialization, and CRC-8 error detection.
 
-**Status:** Implementation in progress. Command-field validation, safe numeric parsing, CLI dispatch, input-error handling, 32-bit command-word packing, unpacking, round-trip verification, and canonical byte serialization are implemented and tested. CRC computation is pending.
+**Status:** Implementation in progress. Command-field validation, safe numeric parsing, CLI dispatch, input-error handling, 32-bit command-word packing, unpacking, round-trip verification, canonical byte serialization, and bit-by-bit CRC-8 computation are implemented and tested. The lookup-table CRC implementation and final integration are pending.
 
 ## Motivation
 
@@ -39,7 +39,7 @@ Example:
 - Fields: opcode=3, dst=2, src=1, imm=42
 - Packed word: `0x0C41002A`
 - Serialized bytes: `0C 41 00 2A`
-- Expected CRC-8: `0xD3` (CRC implementation pending)
+- CRC-8: `0xD3`
 
 Serialization uses explicit right shifts, masks, and narrowing conversions to extract individual octets.
 
@@ -66,9 +66,35 @@ The project uses CRC-8/SMBUS:
 - Final XOR: `0x00`
 - Check vector: `"123456789"` -> `0xF4`
 
-Two implementations are planned: bit-by-bit and lookup-table.
+The bit-by-bit implementation is complete. A lookup-table implementation will be introduced in the next stage.
 
-Both implementations will operate on the canonical serialized bytes and will be tested against known-answer vectors and each other.
+### Bit-by-Bit Algorithm
+
+The algorithm initializes an eight-bit remainder to zero and processes each input byte in order.
+
+Each byte is XORed into the current remainder. Eight bit-processing iterations then shift the remainder left and conditionally apply polynomial feedback using XOR with `0x07`.
+
+Explicit masking and unsigned arithmetic maintain the eight-bit remainder.
+
+For an input of n bytes, the algorithm performs 8n bit-processing iterations, with O(n) time complexity and O(1) auxiliary space complexity.
+
+The CRC interface accepts a read-only byte buffer and its length. It does not depend on command-word encoding, host byte order, or CLI formatting.
+
+### Known-Answer Vectors
+
+| Input | Expected CRC-8 |
+|---|---|
+| Empty input | `0x00` |
+| ASCII `"123456789"` | `0xF4` |
+| `00 00 00 00` | `0x00` |
+| `0C 41 00 2A` | `0xD3` |
+| `FF FF FF FF` | `0xDE` |
+| `12 34 56 78` | `0x1C` |
+| `01 02 03 04` | `0xE3` |
+
+The lookup-table implementation will be tested against known-answer vectors and the bit-by-bit implementation.
+
+CRC provides error detection. It does not provide cryptographic authentication, encryption, or guaranteed detection of every possible corruption.
 
 ## Planned Architecture
 
@@ -82,6 +108,8 @@ Both implementations will operate on the canonical serialized bytes and will be 
 
 Core computation is separated from command-line input, output formatting, and error reporting.
 
+The command-word and CRC modules expose independent, reusable interfaces.
+
 Generated build artifacts are excluded from version control.
 
 See [Design Specification](docs/design.md) for the complete technical contract.
@@ -94,9 +122,9 @@ The executable supports:
 - `unpack <word>`
 - `--help`
 
-Both pack and unpack currently produce the encoded 32-bit word, decoded fields, and canonical serialized bytes.
+Both pack and unpack currently produce the encoded 32-bit word, decoded fields, canonical serialized bytes, and bit-by-bit CRC-8.
 
-CRC values and agreement verification will be introduced in later implementation stages.
+The lookup-table CRC value and agreement verification will be introduced in the next implementation stage.
 
 ### Current Usage Examples
 
@@ -112,6 +140,7 @@ Expected output:
 word: 0x0C41002A
 fields: opcode=3 dst=2 src=1 imm=42
 bytes: 0C 41 00 2A
+crc8-bitwise: 0xD3
 ```
 
 Unpack a command word:
@@ -126,6 +155,7 @@ Expected output:
 word: 0x0C41002A
 fields: opcode=3 dst=2 src=1 imm=42
 bytes: 0C 41 00 2A
+crc8-bitwise: 0xD3
 ```
 
 Pack the maximum permitted field values:
@@ -140,6 +170,7 @@ Expected output:
 word: 0xFFFFFFFF
 fields: opcode=63 dst=31 src=31 imm=65535
 bytes: FF FF FF FF
+crc8-bitwise: 0xDE
 ```
 
 Unpack a word with distinct byte values:
@@ -154,6 +185,7 @@ Expected output:
 word: 0x01020304
 fields: opcode=0 dst=8 src=2 imm=772
 bytes: 01 02 03 04
+crc8-bitwise: 0xE3
 ```
 
 Attempt to pack an invalid opcode:
@@ -247,11 +279,17 @@ The current test suites cover:
 - Known-answer byte serialization
 - Most-significant-first byte ordering
 - Independent sweeps of every possible byte value at each byte position
+- Standard CRC-8/SMBUS check vector
+- Empty and single-byte CRC inputs
+- Intermediate CRC remainders at byte boundaries
+- Known-answer command-byte CRC values
 - Exact CLI output, error messages, and exit statuses
 
 The command-word tests perform 65,664 round-trip loop iterations across four independent field sweeps. These sweeps cover every valid value of each individual field, rather than every possible combination of all four fields.
 
 Serialization tests include seven known-answer vectors and 1,024 byte-position sweep iterations.
+
+The bit-by-bit CRC unit tests contain 15 assertions.
 
 The CLI integration suite contains 32 test cases.
 

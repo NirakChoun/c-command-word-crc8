@@ -1,4 +1,3 @@
-
 #!/bin/sh
 set -eu
 
@@ -73,63 +72,78 @@ check_case long-word 1 '' 'error: word must be 0x followed by 1 to 8 hexadecimal
 # Packing
 check_case valid-pack 0 'word: 0x0C41002A
 fields: opcode=3 dst=2 src=1 imm=42
-bytes: 0C 41 00 2A' '' pack 3 2 1 42
+bytes: 0C 41 00 2A
+crc8-bitwise: 0xD3' '' pack 3 2 1 42
 
 check_case leading-zeros 0 'word: 0x0C41002A
 fields: opcode=3 dst=2 src=1 imm=42
-bytes: 0C 41 00 2A' '' pack 003 02 01 0042
+bytes: 0C 41 00 2A
+crc8-bitwise: 0xD3' '' pack 003 02 01 0042
 
 check_case zero-pack 0 'word: 0x00000000
 fields: opcode=0 dst=0 src=0 imm=0
-bytes: 00 00 00 00' '' pack 0 0 0 0
+bytes: 00 00 00 00
+crc8-bitwise: 0x00' '' pack 0 0 0 0
 
 check_case max-pack 0 'word: 0xFFFFFFFF
 fields: opcode=63 dst=31 src=31 imm=65535
-bytes: FF FF FF FF' '' pack 63 31 31 65535
+bytes: FF FF FF FF
+crc8-bitwise: 0xDE' '' pack 63 31 31 65535
 
 check_case opcode-bits 0 'word: 0xFC000000
 fields: opcode=63 dst=0 src=0 imm=0
-bytes: FC 00 00 00' '' pack 63 0 0 0
+bytes: FC 00 00 00
+crc8-bitwise: 0xEB' '' pack 63 0 0 0
 
 check_case dst-bits 0 'word: 0x03E00000
 fields: opcode=0 dst=31 src=0 imm=0
-bytes: 03 E0 00 00' '' pack 0 31 0 0
+bytes: 03 E0 00 00
+crc8-bitwise: 0xF4' '' pack 0 31 0 0
 
 check_case src-bits 0 'word: 0x001F0000
 fields: opcode=0 dst=0 src=31 imm=0
-bytes: 00 1F 00 00' '' pack 0 0 31 0
+bytes: 00 1F 00 00
+crc8-bitwise: 0xE5' '' pack 0 0 31 0
 
 check_case imm-bits 0 'word: 0x0000FFFF
 fields: opcode=0 dst=0 src=0 imm=65535
-bytes: 00 00 FF FF' '' pack 0 0 0 65535
+bytes: 00 00 FF FF
+crc8-bitwise: 0x24' '' pack 0 0 0 65535
 
 # Unpacking
 check_case valid-unpack 0 'word: 0x0C41002A
 fields: opcode=3 dst=2 src=1 imm=42
-bytes: 0C 41 00 2A' '' unpack 0x0C41002A
+bytes: 0C 41 00 2A
+crc8-bitwise: 0xD3' '' unpack 0x0C41002A
 
 check_case zero-unpack 0 'word: 0x00000000
 fields: opcode=0 dst=0 src=0 imm=0
-bytes: 00 00 00 00' '' unpack 0x0
+bytes: 00 00 00 00
+crc8-bitwise: 0x00' '' unpack 0x0
 
 check_case max-unpack 0 'word: 0xFFFFFFFF
 fields: opcode=63 dst=31 src=31 imm=65535
-bytes: FF FF FF FF' '' unpack 0xffffffff
+bytes: FF FF FF FF
+crc8-bitwise: 0xDE' '' unpack 0xffffffff
 
 check_case arbitrary-unpack 0 'word: 0x12345678
 fields: opcode=4 dst=17 src=20 imm=22136
-bytes: 12 34 56 78' '' unpack 0x12345678
+bytes: 12 34 56 78
+crc8-bitwise: 0x1C' '' unpack 0x12345678
 
 check_case short-unpack 0 'word: 0x0000002A
 fields: opcode=0 dst=0 src=0 imm=42
-bytes: 00 00 00 2A' '' unpack 0x2a
+bytes: 00 00 00 2A
+crc8-bitwise: 0xD6' '' unpack 0x2a
 
 check_case high-bit-unpack 0 'word: 0x80000000
 fields: opcode=32 dst=0 src=0 imm=0
-bytes: 80 00 00 00' '' unpack 0x80000000
+bytes: 80 00 00 00
+crc8-bitwise: 0x31' '' unpack 0x80000000
 
 check_case byte-pattern 0 'word: 0x01020304
 fields: opcode=0 dst=8 src=2 imm=772
-bytes: 01 02 03 04' '' unpack 0x01020304
+bytes: 01 02 03 04
+crc8-bitwise: 0xE3' '' unpack 0x01020304
 
 printf 'CLI integration tests: PASS (%s cases)\n' "$count"
